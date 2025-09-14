@@ -48,11 +48,17 @@ database_url = config('DATABASE_URL', default=None)
 
 if database_url:
     DATABASES = {
-        'default': dj_database_url.config(
-            default='postgresql://postgres_name_excell_academy_user:m83k3hFipDjTHUSHqfLZHXvC7404HDq5@dpg-d2m7kondiees73clj93g-a/postgres_name_excell_academy',
-            conn_max_age=600, 
-            ssl_require=True 
-        )
+        'default': {
+                'ENGINE': 'django.db.backends.postgresql',
+                'NAME': config('DB_NAME'),
+                'USER': config('DB_USER'),
+                'PASSWORD': config('DB_PASSWORD'),
+                'HOST': config('DB_HOST'),
+                'PORT': config('DB_PORT'),
+                'OPTIONS': {
+                    'sslmode': 'disable',  # Enforce SSL
+                },
+            }
     }
 else:
     DATABASES = {
@@ -70,7 +76,6 @@ STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static'),]
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-os.makedirs(os.path.join(MEDIA_ROOT, 'report_cards'), exist_ok=True)
 
 CLOUDINARY_STORAGE = {
     'CLOUD_NAME': os.environ.get('CLOUDINARY_CLOUD_NAME'),

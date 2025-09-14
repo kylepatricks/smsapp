@@ -14,7 +14,7 @@ from django.http import HttpResponse
 from django.template.loader import get_template
 from django.conf import settings
 from django.db.models import Avg
-
+import cloudinary.uploader
 
 @login_required
 @user_passes_test(lambda u: u.user_type == 'teacher')
@@ -320,15 +320,37 @@ def generate_report_card_pdf(request, report_card_id):
     pdf = pisa.CreatePDF(html, dest=result)
     
     if not pdf.err:
-        # Save PDF to file
+        # Generate filename
         filename = report_card.generate_filename()
-        pdf_path = os.path.join(settings.MEDIA_ROOT, 'report_cards', filename)
         
-        # Ensure directory exists
-        os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
+        # Upload directly to Cloudinary instead of saving locally
+        try:
+            # Reset buffer position to beginning
+            result.seek(0)
+            
+            # Upload the PDF directly to Cloudinary
+            upload_result = cloudinary.uploader.upload(
+                result,  # The file-like object containing PDF data
+                folder="report_cards",  # Cloudinary folder to organize files
+                public_id=filename,  # The name of the file in Cloudinary
+                resource_type="raw",  # CRITICAL: Set to 'raw' for PDF files
+                format="pdf"  # Explicitly specify the format
+            )
+            
+            # Update report card with Cloudinary URL or public_id
+            # Option 1: Store the secure URL (recommended for easy access)
+            report_card.pdf_file = upload_result['secure_url']
+            
+            # Option 2: Store the public_id if you need to manipulate the file later
+            # report_card.pdf_file = upload_result['public_id']
+            
+            report_card.save()
+            
+        except Exception as e:
+            # Handle upload error appropriately
+            print(f"Error uploading to Cloudinary: {str(e)}")
+            # You might want to log this error or show a message to the user
         
-        with open(pdf_path, 'wb') as f:
-            f.write(result.getvalue())
         
         # Update report card with PDF file
         report_card.pdf_file = f'report_cards/{filename}'
@@ -372,19 +394,6 @@ def download_report_card(request, report_card_id):
             messages.error(request, 'Report card not finalized yet. Please wait for administration to finalize it.')
             return redirect('report_card_detail', report_card_id=report_card.id)
     
-    # Check if file actually exists on filesystem
-    if not report_card.pdf_file or not os.path.exists(report_card.pdf_file.path):
-        messages.error(request, 'PDF file not found. Please contact administrator.')
-        return redirect('report_card_detail', report_card_id=report_card.id)
-    
-    # Serve the PDF file
-    with open(report_card.pdf_file.path, 'rb') as f:
-        response = HttpResponse(f.read(), content_type='application/pdf')
-    
-    filename = f"report_card_{report_card.student.user.get_full_name()}_{report_card.term}_{report_card.academic_year}.pdf"
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
-    return response
-
 @login_required
 def preview_report_card(request, report_card_id):
     """Preview report card in browser"""
@@ -562,28 +571,36 @@ def generate_report_card_pdf(request, report_card_id):
     pdf = pisa.CreatePDF(html, dest=result)
     
     if not pdf.err:
-        # Save PDF to file
+        # Generate filename
         filename = report_card.generate_filename()
-        pdf_path = os.path.join(settings.MEDIA_ROOT, 'report_cards', filename)
         
-        # Ensure directory exists
-        os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
-        
-        with open(pdf_path, 'wb') as f:
-            f.write(result.getvalue())
-        
-        # Update report card with PDF file
-        report_card.pdf_file = f'report_cards/{filename}'
-        report_card.save()
-        
-        messages.success(request, 'Report card PDF generated successfully!')
-        
-        if is_admin:
-            return redirect('admin:academics_reportcard_changelist')
-        else:
-            return redirect('report_card_detail', report_card_id=report_card.id)
-    
-    messages.error(request, 'Error generating PDF report card.')
+        # Upload directly to Cloudinary instead of saving locally
+        try:
+            # Reset buffer position to beginning
+            result.seek(0)
+            
+            # Upload the PDF directly to Cloudinary
+            upload_result = cloudinary.uploader.upload(
+                result,  # The file-like object containing PDF data
+                folder="report_cards",  # Cloudinary folder to organize files
+                public_id=filename,  # The name of the file in Cloudinary
+                resource_type="raw",  # CRITICAL: Set to 'raw' for PDF files
+                format="pdf"  # Explicitly specify the format
+            )
+            
+            # Update report card with Cloudinary URL or public_id
+            # Option 1: Store the secure URL (recommended for easy access)
+            report_card.pdf_file = upload_result['secure_url']
+            
+            # Option 2: Store the public_id if you need to manipulate the file later
+            # report_card.pdf_file = upload_result['public_id']
+            
+            report_card.save()
+            
+        except Exception as e:
+            # Handle upload error appropriately
+            print(f"Error uploading to Cloudinary: {str(e)}")
+            # You might want to log this error or show a message to the user
     
     if is_admin:
         return redirect('admin:academics_reportcard_changelist')

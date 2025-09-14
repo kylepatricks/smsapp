@@ -8,6 +8,7 @@ from xhtml2pdf import pisa
 from django.template.loader import get_template
 from django.conf import settings
 import os
+import cloudinary.uploader
 
 User = get_user_model()
 
@@ -73,16 +74,33 @@ class Command(BaseCommand):
         pdf = pisa.CreatePDF(html, dest=result)
         
         if not pdf.err:
-            # Save PDF to file
+            # Generate filename
             filename = report_card.generate_filename()
-            pdf_path = os.path.join(settings.MEDIA_ROOT, 'report_cards', filename)
             
-            # Ensure directory exists
-            os.makedirs(os.path.dirname(pdf_path), exist_ok=True)
-            
-            with open(pdf_path, 'wb') as f:
-                f.write(result.getvalue())
-            
-            # Update report card with PDF file
-            report_card.pdf_file = f'report_cards/{filename}'
-            report_card.save()
+            # Upload directly to Cloudinary instead of saving locally
+            try:
+                # Reset buffer position to beginning
+                result.seek(0)
+                
+                # Upload the PDF directly to Cloudinary
+                upload_result = cloudinary.uploader.upload(
+                    result,  # The file-like object containing PDF data
+                    folder="report_cards",  # Cloudinary folder to organize files
+                    public_id=filename,  # The name of the file in Cloudinary
+                    resource_type="raw",  # CRITICAL: Set to 'raw' for PDF files
+                    format="pdf"  # Explicitly specify the format
+                )
+                
+                # Update report card with Cloudinary URL or public_id
+                # Option 1: Store the secure URL (recommended for easy access)
+                report_card.pdf_file = upload_result['secure_url']
+                
+                # Option 2: Store the public_id if you need to manipulate the file later
+                # report_card.pdf_file = upload_result['public_id']
+                
+                report_card.save()
+                
+            except Exception as e:
+                # Handle upload error appropriately
+                print(f"Error uploading to Cloudinary: {str(e)}")
+                # You might want to log this error or show a message to the user
